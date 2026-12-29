@@ -49,6 +49,18 @@ parameter   V_GRAYRAMP      =   10'd84;
 parameter   H_BORDER        =   ((H_AREA-H_GRADIENT)>>1);
 parameter   V_BORDER        =   ((V_AREA-V_GRADIENT)>>1);
 
+wire [11:0] gradient_x = xpos - (H_OVERSCAN+H_BORDER);
+wire [7:0] gray_ramp;
+
+// For a gradient up to 512 pixels wide, the two ramp terms do not overlap.
+generate
+    if (H_AREA-2*H_BORDER <= 512) begin : narrow_gradient
+        assign gray_ramp = {gradient_x[8:4], gradient_x[8:6]};
+    end else begin : wide_gradient
+        assign gray_ramp = 8'(((gradient_x >> 4) << 3) + (gradient_x >> 6));
+    end
+endgenerate
+
 // Pattern gen
 always @(posedge pclk)
 begin
@@ -57,9 +69,9 @@ begin
     else if ((xpos < H_OVERSCAN+H_BORDER) || (xpos >= H_OVERSCAN+H_AREA-H_BORDER) || (ypos < V_OVERSCAN+V_BORDER) || (ypos >= V_OVERSCAN+V_AREA-V_BORDER))
         {R_out, G_out, B_out} <= {3{8'h50}};
     else if (ypos >= V_OVERSCAN+V_BORDER+V_GRADIENT-V_GRAYRAMP)
-        {R_out, G_out, B_out} <= {3{8'((((xpos - (H_OVERSCAN+H_BORDER)) >> 4) << 3) + (xpos - (H_OVERSCAN+H_BORDER) >> 6))}};
+        {R_out, G_out, B_out} <= {3{gray_ramp}};
     else
-        {R_out, G_out, B_out} <= {3{8'((xpos - (H_OVERSCAN+H_BORDER)) >> 1)}};
+        {R_out, G_out, B_out} <= {3{gradient_x[8:1]}};
 end
 
 endmodule
