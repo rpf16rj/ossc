@@ -30,6 +30,9 @@
 extern avmode_t cm;
 extern alt_u8 update_cur_vm;
 extern uint8_t sd_profile_sel_menu;
+extern char cur_profile_name[USERDATA_NAME_LEN+1];
+extern mode_data_t video_modes_plm[];
+extern const int num_video_modes_plm;
 
 // Target configuration
 avconfig_t tc;
@@ -82,6 +85,90 @@ int set_default_profile(int update_cc)
     set_default_vm_table();
     update_cur_vm = 1;
 
+    return 0;
+}
+
+enum {
+    SAMPLE_480P_DTV = 1,
+    LINE2X_320_COL = 3,
+    LINE2X_256_COL = 4,
+    VIDEO_LPF_9MHZ = 5,
+    HDMI_ASPECT_4_3 = 1,
+};
+
+typedef struct {
+    const char *name;
+    const char *saved_name;
+    uint8_t l2_mode;
+    uint8_t s480p_mode;
+    uint8_t video_lpf;
+    uint8_t interlaced_passthru;
+    uint8_t hdmi_ar;
+    mode_flags timing_mode;
+    uint16_t h_total;
+    uint8_t h_total_adj;
+    uint8_t h_synclen;
+    uint16_t h_backporch;
+} console_preset_t;
+
+// Console sampling reference: https://www.junkerhq.net/xrgb/index.php?title=Optimal_timings
+static const console_preset_t console_presets[] = {
+    { .name = "Dreamcast", .s480p_mode = SAMPLE_480P_DTV, .hdmi_ar = HDMI_ASPECT_4_3 },
+    { .name = "Mega Drive", .l2_mode = LINE2X_320_COL,
+      .timing_mode = MODE_L2_320_COL, .h_total = 427, .h_total_adj = 10 },
+    { .name = "Super Nintendo", .saved_name = "SNES", .l2_mode = LINE2X_256_COL },
+    { .name = "Nintendo 64", .l2_mode = LINE2X_320_COL,
+      .timing_mode = MODE_L2_320_COL, .h_total = 386, .h_total_adj = 15,
+      .h_synclen = 22, .h_backporch = 36 },
+    { .name = "PlayStation 1", .video_lpf = VIDEO_LPF_9MHZ },
+    { .name = "PlayStation 2", .s480p_mode = SAMPLE_480P_DTV,
+      .interlaced_passthru = 1 },
+    { .name = "Sega Saturn", .video_lpf = VIDEO_LPF_9MHZ,
+      .timing_mode = MODE_L2_320_COL, .h_total = 427 },
+    { .name = "Master System", .l2_mode = LINE2X_256_COL,
+      .timing_mode = MODE_L2_256_COL, .h_total = 342 },
+    { .name = "Wii", .s480p_mode = SAMPLE_480P_DTV },
+};
+
+_Static_assert(sizeof(console_presets)/sizeof(console_presets[0]) == CONSOLE_PRESET_COUNT,
+               "Console preset menu count");
+
+const char *console_preset_name(uint8_t preset)
+{
+    return console_presets[preset].name;
+}
+
+int load_console_preset(uint8_t preset)
+{
+    if (preset >= CONSOLE_PRESET_COUNT)
+        return -1;
+
+    const console_preset_t *config = &console_presets[preset];
+    set_default_profile(0);
+    tc.l2_mode = config->l2_mode;
+    tc.s480p_mode = config->s480p_mode;
+    tc.video_lpf = config->video_lpf;
+    tc.hdmi_ar = config->hdmi_ar;
+    if (config->interlaced_passthru)
+        tc.pm_480i = 0;
+
+    if (config->timing_mode) {
+        for (int i = 0; i < num_video_modes_plm; i++) {
+            mode_data_t *mode = &video_modes_plm[i];
+            if (!(mode->flags & config->timing_mode))
+                continue;
+
+            mode->timings.h_total = config->h_total;
+            mode->timings.h_total_adj = config->h_total_adj;
+            if (config->h_synclen) {
+                mode->timings.h_synclen = config->h_synclen;
+                mode->timings.h_backporch = config->h_backporch;
+            }
+        }
+    }
+
+    strlcpy(cur_profile_name, config->saved_name ? config->saved_name : config->name,
+            sizeof(cur_profile_name));
     return 0;
 }
 

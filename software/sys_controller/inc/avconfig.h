@@ -20,6 +20,7 @@
 #ifndef AVCONFIG_H_
 #define AVCONFIG_H_
 
+#include <stdint.h>
 #include "alt_types.h"
 #include "sysconfig.h"
 
@@ -162,6 +163,9 @@ typedef struct {
 } __attribute__((packed)) avconfig_t;
 
 int set_default_profile(int update_cc);
+#define CONSOLE_PRESET_COUNT 9
+const char *console_preset_name(uint8_t preset);
+int load_console_preset(uint8_t preset);
 int reset_profile();
 int load_profile();
 int save_profile();
