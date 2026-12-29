@@ -105,6 +105,7 @@ typedef struct {
     uint8_t pm_480p;
     uint8_t s480p_mode;
     uint8_t dtv_480p_phase;
+    uint8_t ntsc_240p_phase;
     uint8_t video_lpf;
     uint8_t interlaced_passthru;
     uint8_t hdmi_ar;
@@ -115,22 +116,25 @@ typedef struct {
     uint16_t h_backporch;
 } console_preset_t;
 
-// Console sampling reference: https://www.junkerhq.net/xrgb/index.php?title=Optimal_timings
+// Timing reference: https://www.junkerhq.net/xrgb/index.php?title=Optimal_timings
+// NTSC starting phases: https://www.firebrandx.com/osscprofiles.html
 static const console_preset_t console_presets[] = {
     { .name = "Dreamcast", .s480p_mode = SAMPLE_480P_DTV, .hdmi_ar = HDMI_ASPECT_4_3 },
     { .name = "Dreamcast VGA", .s480p_mode = SAMPLE_480P_DTV, .pm_480p = PROCESS_480P_LINE2X,
       .dtv_480p_phase = SAMPLER_PHASE_45_DEG, .hdmi_ar = HDMI_ASPECT_4_3 },
     { .name = "Mega Drive", .l2_mode = LINE2X_320_COL,
-      .timing_mode = MODE_L2_320_COL, .h_total = 427, .h_total_adj = 10 },
-    { .name = "Super Nintendo", .saved_name = "SNES", .l2_mode = LINE2X_256_COL },
+      .timing_mode = MODE_L2_320_COL, .h_total = 427, .h_total_adj = 10,
+      .ntsc_240p_phase = 17 },
+    { .name = "Super Nintendo", .saved_name = "SNES", .l2_mode = LINE2X_256_COL,
+      .timing_mode = MODE_L2_256_COL, .ntsc_240p_phase = 22 },
     { .name = "Nintendo 64", .l2_mode = LINE2X_320_COL,
       .timing_mode = MODE_L2_320_COL, .h_total = 386, .h_total_adj = 15,
-      .h_synclen = 22, .h_backporch = 36 },
+      .h_synclen = 22, .h_backporch = 36, .ntsc_240p_phase = 29 },
     { .name = "PlayStation 1", .video_lpf = VIDEO_LPF_9MHZ },
     { .name = "PlayStation 2", .s480p_mode = SAMPLE_480P_DTV,
       .interlaced_passthru = 1 },
     { .name = "Sega Saturn", .video_lpf = VIDEO_LPF_9MHZ,
-      .timing_mode = MODE_L2_320_COL, .h_total = 427 },
+      .timing_mode = MODE_L2_320_COL, .h_total = 427, .ntsc_240p_phase = 2 },
     { .name = "Master System", .l2_mode = LINE2X_256_COL,
       .timing_mode = MODE_L2_256_COL, .h_total = 342 },
     { .name = "Wii", .s480p_mode = SAMPLE_480P_DTV },
@@ -168,8 +172,12 @@ int load_console_preset(uint8_t preset)
             if (!(mode->flags & config->timing_mode))
                 continue;
 
-            mode->timings.h_total = config->h_total;
-            mode->timings.h_total_adj = config->h_total_adj;
+            if (config->ntsc_240p_phase && mode->group == GROUP_240P)
+                mode->sampler_phase = config->ntsc_240p_phase;
+            if (config->h_total) {
+                mode->timings.h_total = config->h_total;
+                mode->timings.h_total_adj = config->h_total_adj;
+            }
             if (config->h_synclen) {
                 mode->timings.h_synclen = config->h_synclen;
                 mode->timings.h_backporch = config->h_backporch;
