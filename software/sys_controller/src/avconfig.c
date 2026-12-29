@@ -90,6 +90,8 @@ int set_default_profile(int update_cc)
 
 enum {
     SAMPLE_480P_DTV = 1,
+    PROCESS_480P_LINE2X = 1,
+    SAMPLER_PHASE_45_DEG = 4,
     LINE2X_320_COL = 3,
     LINE2X_256_COL = 4,
     VIDEO_LPF_9MHZ = 5,
@@ -100,7 +102,9 @@ typedef struct {
     const char *name;
     const char *saved_name;
     uint8_t l2_mode;
+    uint8_t pm_480p;
     uint8_t s480p_mode;
+    uint8_t dtv_480p_phase;
     uint8_t video_lpf;
     uint8_t interlaced_passthru;
     uint8_t hdmi_ar;
@@ -114,6 +118,8 @@ typedef struct {
 // Console sampling reference: https://www.junkerhq.net/xrgb/index.php?title=Optimal_timings
 static const console_preset_t console_presets[] = {
     { .name = "Dreamcast", .s480p_mode = SAMPLE_480P_DTV, .hdmi_ar = HDMI_ASPECT_4_3 },
+    { .name = "Dreamcast VGA", .s480p_mode = SAMPLE_480P_DTV, .pm_480p = PROCESS_480P_LINE2X,
+      .dtv_480p_phase = SAMPLER_PHASE_45_DEG, .hdmi_ar = HDMI_ASPECT_4_3 },
     { .name = "Mega Drive", .l2_mode = LINE2X_320_COL,
       .timing_mode = MODE_L2_320_COL, .h_total = 427, .h_total_adj = 10 },
     { .name = "Super Nintendo", .saved_name = "SNES", .l2_mode = LINE2X_256_COL },
@@ -146,15 +152,19 @@ int load_console_preset(uint8_t preset)
     const console_preset_t *config = &console_presets[preset];
     set_default_profile(0);
     tc.l2_mode = config->l2_mode;
+    tc.pm_480p = config->pm_480p;
     tc.s480p_mode = config->s480p_mode;
     tc.video_lpf = config->video_lpf;
     tc.hdmi_ar = config->hdmi_ar;
     if (config->interlaced_passthru)
         tc.pm_480i = 0;
 
-    if (config->timing_mode) {
+    if (config->timing_mode || config->dtv_480p_phase) {
         for (int i = 0; i < num_video_modes_plm; i++) {
             mode_data_t *mode = &video_modes_plm[i];
+            if (config->dtv_480p_phase && mode->group == GROUP_480P && mode->vic == HDMI_480p60)
+                mode->sampler_phase = config->dtv_480p_phase;
+
             if (!(mode->flags & config->timing_mode))
                 continue;
 

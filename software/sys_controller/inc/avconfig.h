@@ -164,7 +164,7 @@ typedef struct {
 } __attribute__((packed)) avconfig_t;
 
 int set_default_profile(int update_cc);
-#define CONSOLE_PRESET_COUNT 9
+#define CONSOLE_PRESET_COUNT 10
 const char *console_preset_name(uint8_t preset);
 int load_console_preset(uint8_t preset);
 int reset_profile();
