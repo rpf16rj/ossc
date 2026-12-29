@@ -66,6 +66,7 @@ wire [31:0] sys_ctrl;
 wire lt_active = sys_ctrl[15];
 wire lt_armed = sys_ctrl[14];
 wire [1:0] lt_mode = sys_ctrl[13:12];
+wire xclk_mode = sys_ctrl[11];  // output clock from 27MHz crystal
 wire tvp_vsync_type = sys_ctrl[10];
 wire pll_bypass = sys_ctrl[9];
 wire remote_event = sys_ctrl[8];
@@ -77,7 +78,7 @@ wire [1:0] lcd_bl_time = sys_ctrl[3:2];
 wire enable_sc = sys_ctrl[1];
 assign hw_reset_n = sys_ctrl[0];   //HDMI_TX_RST_N in v1.2 PCB
 
-wire [31:0] hv_in_config, hv_in_config2, hv_in_config3, hv_out_config, hv_out_config2, hv_out_config3, xy_out_config, xy_out_config2;
+wire [31:0] hv_in_config, hv_in_config2, hv_in_config3, hv_out_config, hv_out_config2, hv_out_config3, xy_out_config, xy_out_config2, xclk_config;
 wire [31:0] misc_config, sl_config, sl_config2, sl_config3;
 
 wire pll_clkout, pll_clkswitch, pll_locked;
@@ -92,6 +93,8 @@ wire pll_areset, pll_scanclk, pll_scanclkena, pll_configupdate, pll_scandata, pl
 reg pll_activeclock_sync1, pll_activeclock_sync2, pll_locked_sync1, pll_locked_sync2;
 reg lt_active_sync1, lt_active_sync2;
 wire PCLK_sc;
+wire pll_phasestep, pll_phaseupdown;
+wire signed [9:0] sync_lag;
 wire pclk_out = PCLK_sc;
 
 
@@ -337,7 +340,7 @@ end
 // Control PLL reference clock switchover
 always @(posedge clk27)
 begin
-    pll_clkswitch <= (pll_activeclock_sync2 != enable_sc);
+    pll_clkswitch <= (pll_activeclock_sync2 != (enable_sc & ~xclk_mode));
 end
 
 // Synchronize lt_active (clk27/sys_ctrl) into the output pixel clock domain
@@ -367,6 +370,10 @@ pll_2x pll_pclk (
     .areset(pll_areset),
     .clkswitch(pll_clkswitch),
     .configupdate(pll_configupdate),
+    .phasecounterselect(3'b000),    // all output counters (only c0 is used)
+    .phasestep(pll_phasestep),
+    .phaseupdown(pll_phaseupdown),
+    .phasedone(),
     .inclk0(clk27), // set videogen clock to primary (power-on default) since both reference clocks must be running during switchover
     .inclk1(TVP_PCLK_i), // is the secondary input clock fully compensated?
     .scanclk(pll_scanclk),
@@ -377,6 +384,16 @@ pll_2x pll_pclk (
     .locked(pll_locked),
     .scandataout(),
     .scandone(pll_scandone)
+);
+
+// Output clock trim in crystal clock mode
+pll_trim pll_trim0 (
+    .clk(clk27),                    // = pll_scanclk
+    .en(xclk_config[15]),
+    .ff(xclk_config[14:0]),
+    .err(sync_lag),
+    .phasestep(pll_phasestep),
+    .phaseupdown(pll_phaseupdown)
 );
 
 cycloneive_clkctrl clkctrl1 ( 
@@ -423,6 +440,7 @@ sys sys_inst(
     .sc_config_0_sc_if_hv_out_config3_o     (hv_out_config3),
     .sc_config_0_sc_if_xy_out_config_o      (xy_out_config),
     .sc_config_0_sc_if_xy_out_config2_o     (xy_out_config2),
+    .sc_config_0_sc_if_xclk_config_o        (xclk_config),
     .sc_config_0_sc_if_misc_config_o        (misc_config),
     .sc_config_0_sc_if_sl_config_o          (sl_config),
     .sc_config_0_sc_if_sl_config2_o         (sl_config2),
@@ -494,6 +512,7 @@ scanconverter #(
     .B_o(B_sc),
     .HSYNC_o(HSYNC_sc),
     .VSYNC_o(VSYNC_sc),
+    .CSYNC_o(),
     .DE_o(DE_sc),
     .xpos_o(xpos_sc),
     .ypos_o(ypos_sc),
@@ -501,6 +520,8 @@ scanconverter #(
     .y_ctr_shmask(y_ctr_shmask),
     .shmask_data(shmask_data),
     .resync_strobe(resync_strobe_i),
+    .xclk_mode(xclk_config[15]),
+    .sync_lag(sync_lag),
     .lt_active(lt_active),
     .lt_mode(lt_mode_synced),
     .emif_br_clk(1'b0),
